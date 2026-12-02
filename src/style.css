@@ -7,10 +7,10 @@
   --bg: #faf8f3;
   --surface: #fffdf8;
   --fg: #1f1f1f;
-  --muted: #8a857c;
+  --muted: #6f6a61;          /* contraste ≥ 4,5 (WCAG AA) sobre todos os fundos claros */
   --line: #e8e3d8;
-  --accent: #e0603c;
-  --accent-soft: #e0603c22;
+  --accent: #b3441e;         /* terracota: texto/ícones com contraste ≥ 4,5 */
+  --accent-soft: #e0603c16;  /* fundo rosado suave (faixa Agora, destaques) */
   --hover: #f1ede4;
   --shadow: 0 10px 30px #3a2f1a1f, 0 2px 6px #3a2f1a14;
   --radius: 12px;
@@ -348,3 +348,14 @@ h3.section { font-size: .75rem; color: var(--muted); text-transform: uppercase; 
 .sync { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .sync:empty { display: none; }
 .sync.off { color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; }
+
+/* ---------- Toque no celular: áreas clicáveis maiores, sem mudar o visual ---------- */
+@media (pointer: coarse) {
+  .bullet, button.sig, .tag, .note-chip, .day-link, .link-inline { position: relative; }
+  .bullet::before { content: ""; position: absolute; inset: -12px -6px; }
+  button.sig::before { content: ""; position: absolute; inset: -12px -3px; }
+  .tag::before, .note-chip::before, .day-link::before, .link-inline::before { content: ""; position: absolute; inset: -10px -3px; }
+  .more { width: 42px; height: 38px; opacity: .75; }
+  .nowbar-task, .nowbar-actions button { padding: 8px 0; }
+  .wd { padding: 8px 0; }
+}

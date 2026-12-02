@@ -122,7 +122,7 @@ const fmtShort = (iso) =>
 
 function toast(msg, action) {
   document.querySelectorAll('.toast').forEach((x) => x.remove());   // um aviso por vez
-  const t = h('div', { class: 'toast' }, msg,
+  const t = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' }, msg,
     action ? h('button', { class: 'toast-action', onclick: () => { t.remove(); action.fn(); } }, action.label) : null);
   document.body.append(t);
   setTimeout(() => t.remove(), action || String(msg).length > 60 ? 7000 : 3500);
@@ -546,9 +546,15 @@ function entryRow(e, mode, opts = {}) {
       class: 'edit', value: current, maxlength: 2000,
       title: 'Enter salva · #tag acrescenta/remove tags · comece com "* " para marcar como importante',
       onkeydown: (ev) => {
-        if (ev.key === 'Enter') {
+        if (ev.key === 'Enter') commit(ev.target.value);
+        if (ev.key === 'Escape') { state.editing = null; render(); }
+      },
+      // Clicar fora também salva (antes a alteração se perdia sem aviso).
+      onblur: (ev) => { if (state.editing === e.id) commit(ev.target.value); },
+    });
+    function commit(value) {
           state.editing = null;
-          let t = ev.target.value.trim();
+          let t = value.trim();
           const star = /^\*\s+/.test(t);            // "* texto" ao editar = marcar como importante
           if (star) t = t.replace(/^\*\s+/, '');
           // As #tags escritas viram as tags da tarefa; o texto fica sem elas.
@@ -559,11 +565,7 @@ function entryRow(e, mode, opts = {}) {
           if (t && newTags.join(' ') !== e.tags.join(' ')) patch.tags = newTags;
           if (star && !e.priority) patch.priority = 1;
           Object.keys(patch).length ? update(e.id, patch) : render();
-        }
-        if (ev.key === 'Escape') { state.editing = null; render(); }
-      },
-      onblur: () => { if (state.editing === e.id) { state.editing = null; render(); } },
-    });
+    }
     queueMicrotask(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
     body = [input, tags.attach(input)];
   } else {
@@ -796,7 +798,7 @@ function workdaysCard() {
   const year = new Date().getFullYear();
   const list = cal.upcoming();
   return h('section', { class: 'card' }, h('h3', {}, 'Dias úteis'),
-    h('p', { class: 'muted small' }, '"Amanhã" (no @amanhã e no botão → amanhã) vai sempre para o próximo dia útil. Toque para ligar/desligar:'),
+    h('p', { class: 'muted small' }, '"Amanhã" (no @amanhã e em ⋯ → Amanhã) vai sempre para o próximo dia útil. Toque nos dias para marcar úteis/folga:'),
     h('div', { class: 'kinds' }, [1, 2, 3, 4, 5, 6, 0].map((d) => h('button', {
       type: 'button', class: 'kind' + (off.includes(d) ? '' : ' on'), 'aria-pressed': String(!off.includes(d)),
       title: off.includes(d) ? 'Folga (toque para tornar útil)' : 'Dia útil (toque para tornar folga)',
@@ -982,12 +984,15 @@ function weekStrip() {
   const d = fromIso(state.day);
   const monday = addDays(state.day, -((d.getDay() + 6) % 7));
   const today = isoDay();
-  return h('div', { class: 'week', role: 'tablist', 'aria-label': 'Semana' },
+  return h('div', { class: 'week', role: 'group', 'aria-label': 'Semana' },
     Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((iso) => {
       const x = fromIso(iso);
       return h('button', {
         class: 'wd' + (iso === state.day ? ' on' : '') + (iso === today ? ' today' : '') + (cal.isOff(iso) ? ' off' : ''),
         title: cal.reason(iso) ? `${fmtShort(iso)} · ${cal.reason(iso)}` : fmtShort(iso),
+        'aria-label': fmtLong(iso) + (iso === today ? ', hoje' : '') + (cal.reason(iso) ? ', ' + cal.reason(iso) : ''),
+        'aria-pressed': String(iso === state.day),
+        'aria-current': iso === today ? 'date' : null,
         onclick: () => go('day', iso),
       }, h('span', { class: 'wd-name' }, WEEKDAY_NAMES[x.getDay()]), h('span', { class: 'wd-num' }, String(x.getDate())));
     }));
@@ -1154,7 +1159,9 @@ function render() {
             h('li', {}, h('button', { onclick: () => go('future') }, capitalize(monthLabel(m)), h('span', { class: 'count' }, n)))))
           : h('p', { class: 'muted' }, 'Nada agendado.'));
     }
-    queueMicrotask(() => {
+    // Foca a busca só no computador: no celular abriria o teclado e cobriria os Pendentes.
+    const touch = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+    if (!touch || state.query) queueMicrotask(() => {
       if (document.activeElement?.id !== 'quick') { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
     });
   }
@@ -1219,8 +1226,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', async () => {
     try {
+      const hadController = !!navigator.serviceWorker.controller;
       await navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js');
       const reg = await navigator.serviceWorker.ready;
+      // Instalado, o app fica aberto por dias: procura versão nova de hora em hora e ao voltar para ele.
+      setInterval(() => reg.update().catch(() => {}), 3600000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) toast('Nova versão do app disponível.', { label: 'atualizar', fn: () => location.reload() });
+      });
       // Na primeira visita o service worker ainda não existia: pede para guardar o que já foi carregado.
       const urls = [new URL(import.meta.env.BASE_URL, location.origin).href, ...performance.getEntriesByType('resource').map((r) => r.name)];
       reg.active?.postMessage({ type: 'cache', urls });
