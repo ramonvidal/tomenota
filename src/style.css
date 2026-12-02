@@ -404,3 +404,13 @@ h3.section { font-size: .75rem; color: var(--muted); text-transform: uppercase; 
   .day-title h2 .lg { display: none; }
   .day-title h2 .sm { display: inline; }
 }
+
+/* Pontinho nos dias da semana com tarefas abertas */
+.wd-dot { width: 5px; height: 5px; border-radius: 50%; margin-top: 2px; background: transparent; }
+.wd-dot.on { background: var(--muted); }
+.wd.on .wd-dot.on { background: var(--bg); }
+
+/* Lista de atalhos */
+.menu-item.static { cursor: default; }
+.menu-item.static:hover { background: transparent; }
+kbd { font-family: ui-monospace, monospace; font-size: .8rem; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); }

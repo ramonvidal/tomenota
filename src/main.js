@@ -332,9 +332,12 @@ async function update(id, patch) {
   await load();
 }
 
-async function remove(id) {
-  await store.remove('entries', id);
+// Apagar sem perguntar, com "desfazer" no aviso (mais rápido que confirmar e não perde nada por engano).
+async function removeWithUndo(e) {
+  const copy = { ...(store.get('entries', e.id) || e) };
+  await store.remove('entries', e.id);
   await load();
+  toast(`Apagada: ${copy.text}`, { label: 'desfazer', fn: async () => { await store.restore('entries', copy); flashId = copy.id; load(); } });
 }
 
 // Migração estilo bullet journal: uma cópia vai para o destino e o original fica marcado:
@@ -513,7 +516,7 @@ function entryMenu(e, anchor) {
     kindRow(),
     menu.sep(),
     menu.item('Editar', () => { state.editing = e.id; render(); }, { hint: 'toque no texto' }),
-    menu.item('Apagar', () => confirm('Apagar?') && remove(e.id), { danger: true }),
+    menu.item('Apagar', () => removeWithUndo(e), { danger: true }),
   ];
   menu.open(anchor, main);
 }
@@ -612,7 +615,7 @@ function noteDayRow(n) {
     ),
     moreButton((anchor) => menu.open(anchor, () => [
       menu.item('Abrir nota', () => notes.open(n.id)),
-      menu.item('Apagar', async () => { if (!confirm('Apagar esta nota?')) return; await store.remove('notes', n.id); load(); }, { danger: true }),
+      menu.item('Apagar', () => notes.removeWithUndo(n.id, () => load()), { danger: true }),
     ])),
   );
 }
@@ -844,6 +847,7 @@ function renderAccount(main) {
     h('p', { class: 'muted small' }, 'Automático segue o modo claro/escuro do seu aparelho. Fica salvo neste navegador.')));
 
   main.append(workdaysCard());
+  if (!(navigator.maxTouchPoints > 0)) main.append(h('p', { class: 'muted small' }, 'Dica: aperte ? para ver os atalhos de teclado.'));
 
   main.append(h('section', { class: 'card' }, h('h3', {}, 'Senha'), passwordForm()));
 
@@ -1018,17 +1022,20 @@ function weekStrip() {
   const d = fromIso(state.day);
   const monday = addDays(state.day, -((d.getDay() + 6) % 7));
   const today = isoDay();
+  // Dias com tarefas abertas ganham um pontinho.
+  const busy = new Set(entries().filter((e) => !e.month_only && e.kind === 'task' && (e.status === 'open' || e.status === 'doing')).map((e) => e.day));
   return h('div', { class: 'week', role: 'group', 'aria-label': 'Semana' },
     Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((iso) => {
       const x = fromIso(iso);
       return h('button', {
         class: 'wd' + (iso === state.day ? ' on' : '') + (iso === today ? ' today' : '') + (cal.isOff(iso) ? ' off' : ''),
         title: cal.reason(iso) ? `${fmtShort(iso)} · ${cal.reason(iso)}` : fmtShort(iso),
-        'aria-label': fmtLong(iso) + (iso === today ? ', hoje' : '') + (cal.reason(iso) ? ', ' + cal.reason(iso) : ''),
+        'aria-label': fmtLong(iso) + (iso === today ? ', hoje' : '') + (cal.reason(iso) ? ', ' + cal.reason(iso) : '') + (busy.has(iso) ? ', com tarefas abertas' : ''),
         'aria-pressed': String(iso === state.day),
         'aria-current': iso === today ? 'date' : null,
         onclick: () => go('day', iso),
-      }, h('span', { class: 'wd-name' }, WEEKDAY_NAMES[x.getDay()]), h('span', { class: 'wd-num' }, String(x.getDate())));
+      }, h('span', { class: 'wd-name' }, WEEKDAY_NAMES[x.getDay()]), h('span', { class: 'wd-num' }, String(x.getDate())),
+        h('span', { class: 'wd-dot' + (busy.has(iso) ? ' on' : ''), 'aria-hidden': 'true' }));
     }));
 }
 
@@ -1233,6 +1240,17 @@ window.addEventListener('focus', checkNewDay);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNewDay(); });
 
 // ---------- Atalhos ----------
+const SHORTCUTS = [
+  ['n', 'nova anotação no Dia'], ['/', 'ir para a entrada / busca'], ['t', 'hoje'], ['[  ]', 'dia anterior / próximo'],
+  ['f', 'Futuro'], ['a', 'Notas'], ['i  p', 'Índice'], ['Alt+1…3', 'tipo: tarefa, evento, nota'], ['Tab', 'aceitar sugestão de #tag'], ['Esc', 'fechar menu / cancelar edição'],
+];
+function showShortcuts() {
+  menu.open(document.querySelector('.logo') || document.body, () => [
+    menu.title('Atalhos de teclado'),
+    ...SHORTCUTS.map(([key, what]) => h('div', { class: 'menu-item static' }, h('span', {}, what), h('kbd', {}, key))),
+  ]);
+}
+
 document.addEventListener('keydown', (ev) => {
   if (state.stage !== 'app' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
@@ -1245,6 +1263,7 @@ document.addEventListener('keydown', (ev) => {
   else if (k === 's' || k === 'i') { ev.preventDefault(); go('search'); }
   else if (k === 'f') go('future');
   else if (k === 'a') go('notes');
+  else if (k === '?') showShortcuts();
 });
 
 // Não perder o que foi digitado numa nota ao fechar/trocar de aba.

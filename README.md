@@ -19,7 +19,9 @@ Escolha o tipo nos botões abaixo da entrada (**• Tarefa · ○ Evento · – 
 ### Bullets e sinalizadores
 `•` tarefa · `/` fazendo agora · `×` feita · `>` migrada (outro dia) · `<` agendada (foi para o Futuro) · `○` evento · `–` nota · `*` importante
 
-- Clique no `•` para concluir. Dois cliques no texto para editar. Clique na margem à esquerda para marcar `*`.
+- Clique no `•` para concluir. Toque no texto para editar (clicar fora salva, Esc cancela). Clique na margem à esquerda para marcar `*`.
+- Toque na data (▾) para ir a hoje, escolher uma data ou marcar dia não útil. Pontinho na semana = dia com tarefas abertas.
+- Apagar não pergunta: o aviso traz **desfazer**.
 - Menu **⋯** de cada linha (no celular, sobe da parte de baixo): **→ hoje**, **→ amanhã** (próximo dia útil), **Agendar…** (um dia ou um mês), importante, tipo, editar, apagar. A original fica `>` (ou `<` se foi para um mês futuro) e uma cópia vai para o destino.
 - Tarefas abertas de dias (ou meses) anteriores aparecem num aviso em "hoje", com um botão para migrar todas.
 
@@ -54,7 +56,7 @@ No computador ficam no topo; no celular, embaixo, com ícones.
 - **Futuro**: o Future Log, por mês. Sem `@data`, o que você digita ali vai para o próximo mês.
 - **Notas**: o caderno. Título + texto, salva sozinho, `#tags`, links clicáveis, fixar. No topo, a lista automática de todas as tags das notas: clique numa para filtrar (de novo, ou em "todas", para limpar).
 
-**Atalhos:** `n` nova anotação · `/` focar entrada · `[` `]` dia anterior/próximo · `t` hoje · `f` futuro · `a` notas · `i` ou `p` índice
+**Atalhos:** `n` nova anotação · `/` focar entrada · `[` `]` dia anterior/próximo · `t` hoje · `f` futuro · `a` notas · `i` ou `p` índice · `?` lista de atalhos
 
 ## Stack (tudo grátis)
 

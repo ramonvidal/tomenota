@@ -11,6 +11,9 @@
 
 const TABLES = ['entries', 'notes'];
 const PAGE = 1000;
+// Sincronização leve: no dia a dia baixa só o que mudou (updated_at); a cada 6 h baixa tudo
+// (é a cópia completa que também traz o que foi apagado em outro aparelho).
+const FULL_EVERY = 6 * 3600 * 1000;
 
 const DEFAULTS = {
   entries: { kind: 'task', status: 'open', priority: 0, tags: [], month_only: false, note_id: null, started_at: null },
@@ -55,6 +58,7 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
   let reachable = true;       // false depois de uma falha de rede (até a conexão voltar)
   let syncing = false;
   let lastSync = null;
+  let lastFull = 0;
   let opened = false;
 
   const online = () => navigator.onLine && reachable;
@@ -75,6 +79,7 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
     const ops = await run(db, 'outbox', 'readonly', (s) => reqP(s.getAll()));
     outbox = keys.map((key, i) => ({ key, op: ops[i] }));
     lastSync = await run(db, 'meta', 'readonly', (s) => reqP(s.get('lastSync')));
+    lastFull = (await run(db, 'meta', 'readonly', (s) => reqP(s.get('lastFull')))) || 0;
     opened = true;
     status();
   }
@@ -82,7 +87,7 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
   function close() {
     db?.close();
     db = null; dbName = null; opened = false;
-    mem.entries = new Map(); mem.notes = new Map(); outbox = []; lastSync = null;
+    mem.entries = new Map(); mem.notes = new Map(); outbox = []; lastSync = null; lastFull = 0;
   }
 
   // Apaga a cópia local deste usuário (ao sair).
@@ -143,6 +148,12 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
     await persist(t, ids.map((id) => mem[t].get(id)));
     await enqueue({ t, op: 'update', ids, patch: { ...patch } });
     onChange?.();
+  }
+
+  // Desfazer um "apagar": recoloca a mesma linha (mesmo id). _srv é só deste aparelho.
+  function restore(t, row) {
+    const { _srv, ...send } = row;
+    return insert(t, send);
   }
 
   async function remove(t, ids) {
@@ -235,10 +246,19 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
     if (resync) pull();
   }
 
-  async function fetchAll(t) {
+  // Maior updated_at do servidor que este aparelho já tem (base da sincronização leve).
+  function newest(t) {
+    let max = null;
+    for (const r of mem[t].values()) if (r._srv && (!max || r._srv > max)) max = r._srv;
+    return max;
+  }
+
+  async function fetchAll(t, since = null) {
     const out = [];
     for (let from = 0; ; from += PAGE) {
-      const res = await sb.from(t).select('*').order('id').range(from, from + PAGE - 1);
+      let q = sb.from(t).select('*');
+      if (since) q = q.gte('updated_at', since);
+      const res = await q.order('id').range(from, from + PAGE - 1);
       if (res.error) return res;
       out.push(...res.data);
       if (res.data.length < PAGE) return { data: out };
@@ -246,14 +266,17 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
   }
 
   let pulling = null;
-  function pull() {
-    if (!pulling) pulling = doPull().finally(() => { pulling = null; });
+  function pull(opts = {}) {
+    if (!pulling) pulling = doPull(opts).finally(() => { pulling = null; });
     return pulling;
   }
-  async function doPull() {
+  async function doPull({ full = false } = {}) {
     if (!db || !online()) return false;
     await flush();
     if (outbox.length || !db) return false;          // ainda há alterações a enviar: não sobrescreve
+    const since = {};
+    for (const t of TABLES) since[t] = newest(t);
+    if (!full && Date.now() - lastFull < FULL_EVERY && TABLES.every((t) => since[t])) return pullChanges(since);
     syncing = true; status();
     try {
       const fresh = {};
@@ -270,8 +293,42 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
         await run(db, t, 'readwrite', (s) => { s.clear(); for (const r of fresh[t]) s.put(r); });
       }
       lastSync = nowIso();
-      await run(db, 'meta', 'readwrite', (s) => s.put(lastSync, 'lastSync'));
+      lastFull = Date.now();
+      await run(db, 'meta', 'readwrite', (s) => { s.put(lastSync, 'lastSync'); s.put(lastFull, 'lastFull'); });
       onChange?.({ fromServer: true });
+      return true;
+    } finally {
+      syncing = false; status();
+    }
+  }
+
+  // Só o que mudou no servidor desde a última vez (bem menos dados no celular).
+  async function pullChanges(since) {
+    syncing = true; status();
+    try {
+      const fresh = {};
+      for (const t of TABLES) {
+        const res = await fetchAll(t, since[t]);
+        if (isNetworkFailure(res)) { reachable = false; return false; }
+        if (res.error) { toast?.(friendlyError ? friendlyError(res.error) : res.error.message); return false; }
+        fresh[t] = res.data;
+      }
+      if (outbox.length || !db) return false;
+      let changed = false;
+      for (const t of TABLES) {
+        const touched = [];
+        for (const r of fresh[t]) {
+          const cur = mem[t].get(r.id);
+          if (cur && cur._srv === r.updated_at) continue;        // já tinha esta versão
+          r._srv = r.updated_at;
+          mem[t].set(r.id, r);
+          touched.push(r);
+        }
+        if (touched.length) { changed = true; await persist(t, touched); }
+      }
+      lastSync = nowIso();
+      await run(db, 'meta', 'readwrite', (s) => s.put(lastSync, 'lastSync'));
+      if (changed) onChange?.({ fromServer: true });          // só redesenha se chegou algo novo
       return true;
     } finally {
       syncing = false; status();
@@ -294,7 +351,7 @@ export function createStore({ sb, toast, friendlyError, onChange, onStatus }) {
   setInterval(() => { if (db && document.visibilityState === 'visible') wake(); }, 120000);
 
   return {
-    open, close, wipe, hasData, rows, get, insert, update, remove, pull, flush,
+    open, close, wipe, hasData, rows, get, insert, update, remove, restore, pull, flush,
     get pending() { return outbox.length; },
     get online() { return online(); },
     get opened() { return opened; },

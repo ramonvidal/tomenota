@@ -237,13 +237,12 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
     const del = h('button', {
       class: 'chip danger',
       onclick: async () => {
-        if (!confirm('Apagar esta nota?')) return;
         clearTimeout(timer); dirty = false;
         await chain;
-        if (draft.id) await store.remove('notes', draft.id);
+        const id = draft.id;
         draft = null; ui = null; linked = []; state.noteOpen = false;
-        if (goBack) goBack(); else { await loadList(); render(); }
-        toast('Nota apagada.');
+        if (id) await removeWithUndo(id);
+        if (goBack) goBack(); else { loadList(); render(); }
       },
     }, 'apagar');
 
@@ -276,5 +275,23 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
     else renderList(main);
   }
 
-  return { loadList, search, open, close, flush, hasPending, renderView, noteRow, quickCreate };
+  // Apagar sem perguntar, com "desfazer" (recoloca a nota e refaz a ligação com as tarefas).
+  async function removeWithUndo(id, after) {
+    const copy = { ...store.get('notes', id) };
+    if (!copy.id) return;
+    const relinks = store.rows('entries').filter((e) => e.note_id === id).map((e) => e.id);
+    await store.remove('notes', id);
+    after?.();
+    toast(`Nota apagada: ${copy.title || 'Sem título'}`, {
+      label: 'desfazer',
+      fn: async () => {
+        await store.restore('notes', copy);
+        if (relinks.length) await store.update('entries', relinks, { note_id: copy.id });
+        if (state.view === 'notes' && !state.noteOpen) loadList();
+        render();
+      },
+    });
+  }
+
+  return { loadList, search, open, close, flush, hasPending, renderView, noteRow, quickCreate, removeWithUndo };
 }
