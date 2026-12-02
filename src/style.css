@@ -359,3 +359,48 @@ h3.section { font-size: .75rem; color: var(--muted); text-transform: uppercase; 
   .nowbar-task, .nowbar-actions button { padding: 8px 0; }
   .wd { padding: 8px 0; }
 }
+
+/* ---------- Dia: data como botão (menu do dia) ---------- */
+.day-title { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px; min-width: 0; }
+.day-title:hover { background: var(--hover); }
+.day-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-title .caret { color: var(--muted); font-size: .8rem; }
+.dayhead > button.day-title { width: auto; height: auto; font-size: inherit; color: var(--fg); }
+
+/* Aviso de atrasadas numa linha */
+.banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 14px; }
+.banner span { flex: 1; min-width: 0; }
+
+/* Faixa "Agora": rótulos curtos no celular */
+.nowbar .sm { display: none; }
+
+/* Editar tocando no texto */
+.entry .text { cursor: text; }
+
+/* Linha recém-criada */
+@keyframes flash { 0%, 40% { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+.entry.flash { animation: flash 2.2s ease-out; }
+
+@media (max-width: 520px) {
+  .nowbar { flex-wrap: nowrap; gap: 10px; padding: 6px 6px 6px 12px; margin: 4px 0 2px; }
+  .nowbar-label { display: none; }
+  .nowbar-task { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nowbar-time { font-size: .75rem; }
+  .nowbar-actions { margin-left: 0; gap: 2px; }
+  .nowbar-actions button { min-width: 36px; font-size: 1rem; text-align: center; }
+  .nowbar .lg { display: none; }
+  .nowbar .sm { display: inline; }
+  .dayhead { margin: 6px 0 6px; gap: 2px; }
+  .week { margin-bottom: 6px; }
+  .banner { font-size: .85rem; padding: 6px 12px; gap: 12px; }
+}
+
+/* Cabeçalho do Dia: o título encolhe; setas e "hoje" sempre visíveis */
+.dayhead { min-width: 0; }
+.dayhead > button { flex: none; }
+.dayhead > button.day-title { flex: 0 1 auto; min-width: 0; }
+.day-title h2 .sm { display: none; }
+@media (max-width: 520px) {
+  .day-title h2 .lg { display: none; }
+  .day-title h2 .sm { display: inline; }
+}

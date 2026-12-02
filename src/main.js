@@ -117,6 +117,9 @@ function h(tag, attrs = {}, ...kids) {
 
 const fmtLong = (iso) =>
   fromIso(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+// Celular: "sex., 25 de dezembro" (o nome longo do dia não cabe com os botões).
+const fmtMid = (iso) =>
+  fromIso(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long' });
 const fmtShort = (iso) =>
   fromIso(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
 
@@ -152,6 +155,7 @@ function check({ error }) {
 
 // Cópia local das tarefas/notas: o app funciona offline e sincroniza quando a conexão volta.
 let pendingRefresh = false;
+let flashId = null;   // linha recém-criada: destaque rápido no próximo desenho da tela
 const store = createStore({
   sb, toast, friendlyError,
   onChange: (info) => {
@@ -286,6 +290,7 @@ async function createNote(text, entryTags, day) {
   const { title, body } = splitTitle(text);
   const tagLine = entryTags.map((t) => '#' + t).join(' ');
   const note = await notes.quickCreate({ title, body: [body, tagLine].filter(Boolean).join('\n\n'), day });
+  flashId = note.id;
   toast(`Nota salva em Notas: ${title}`, { label: 'abrir', fn: () => notes.open(note.id) });
   return note;
 }
@@ -304,7 +309,8 @@ async function add(raw) {
     await createNote(e.text, e.tags, e.month_only ? null : e.day);
     return load();
   }
-  await store.insert('entries', e);
+  const saved = await store.insert('entries', e);
+  flashId = saved.id;
   if (e.month_only) toast(`Agendado para ${monthLabel(e.day)} (Futuro)`);
   else if (state.view === 'day' && e.day !== state.day) toast(`Anotado para ${fmtShort(e.day)}`);
   await load();
@@ -402,8 +408,10 @@ function nowBar() {
     }, h('span', { class: 'nowbar-bullet' }, '/'), e.text),
     e.started_at ? h('span', { class: 'nowbar-time' }, elapsed(e.started_at)) : null,
     h('span', { class: 'nowbar-actions' },
-      h('button', { class: 'nowbar-done', title: 'Concluir', onclick: () => stopDoing(e, true) }, '✓ concluir'),
-      h('button', { title: 'Pausar (volta para •)', onclick: () => stopDoing(e, false) }, 'pausar'))));
+      h('button', { class: 'nowbar-done', title: 'Concluir', 'aria-label': 'Concluir', onclick: () => stopDoing(e, true) },
+        h('span', { class: 'lg' }, '✓ concluir'), h('span', { class: 'sm' }, '✓')),
+      h('button', { title: 'Pausar (volta para •)', 'aria-label': 'Pausar', onclick: () => stopDoing(e, false) },
+        h('span', { class: 'lg' }, 'pausar'), h('span', { class: 'sm' }, '‖')))));
 }
 
 function paintNowBar() {
@@ -504,7 +512,7 @@ function entryMenu(e, anchor) {
     menu.title('Tipo'),
     kindRow(),
     menu.sep(),
-    menu.item('Editar', () => { state.editing = e.id; render(); }, { hint: '2 cliques' }),
+    menu.item('Editar', () => { state.editing = e.id; render(); }, { hint: 'toque no texto' }),
     menu.item('Apagar', () => confirm('Apagar?') && remove(e.id), { danger: true }),
   ];
   menu.open(anchor, main);
@@ -569,11 +577,11 @@ function entryRow(e, mode, opts = {}) {
     queueMicrotask(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
     body = [input, tags.attach(input)];
   } else {
-    body = h('span', { class: 'text', ondblclick: () => { state.editing = e.id; render(); } }, e.text);
+    body = h('span', { class: 'text', title: 'Toque para editar', onclick: () => { state.editing = e.id; render(); } }, e.text);
   }
 
   // tabindex -1: tocar na linha (celular) a "seleciona".
-  return h('li', { class: `entry ${e.kind} ${e.status}${e.priority ? ' important' : ''}`, tabindex: '-1' },
+  return h('li', { class: `entry ${e.kind} ${e.status}${e.priority ? ' important' : ''}${e.id === flashId ? ' flash' : ''}`, tabindex: '-1' },
     h('button', {
       class: 'sig', title: e.priority ? 'Importante (clique para tirar)' : 'Marcar como importante',
       onclick: () => update(e.id, { priority: e.priority ? 0 : 1 }),
@@ -593,7 +601,7 @@ function entryRow(e, mode, opts = {}) {
 // Nota do caderno mostrada no dia em que foi anotada.
 function noteDayRow(n) {
   const snippet = n.body.replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  return h('li', { class: 'entry note open', tabindex: '-1' },
+  return h('li', { class: 'entry note open' + (n.id === flashId ? ' flash' : ''), tabindex: '-1' },
     h('span', { class: 'sig' }),
     h('button', { class: 'bullet', title: 'Abrir nota', onclick: () => notes.open(n.id) }, '–'),
     h('div', { class: 'body' },
@@ -937,6 +945,32 @@ function quickInput(main, extraHint) {
 
 const capitalize = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
+// Menu da data (topo do Dia): ir para hoje, escolher data, dia útil / não útil.
+function dayMenu(anchor) {
+  const day = state.day;
+  const why = cal.reason(day);
+  const main = (api) => [
+    day !== isoDay() ? menu.item('Ir para hoje', () => go('day', isoDay()), { hint: 't' }) : null,
+    menu.item('Escolher data…', () => {
+      const picker = h('input', { type: 'date', class: 'date-pick', value: day });
+      api.set(menu.item('‹ voltar', () => api.set(main(api)), { keepOpen: true }),
+        h('form', { class: 'menu-date', onsubmit: (ev) => { ev.preventDefault(); if (picker.value) { menu.close(); go('day', picker.value); } } },
+          picker, h('button', { type: 'submit', class: 'primary' }, 'Ir')));
+    }, { keepOpen: true }),
+    menu.sep(),
+    why
+      ? menu.item('Tornar dia útil', async () => { await cal.setDay(day, false); render(); }, { hint: why })
+      : menu.item('Marcar como dia não útil…', () => {
+        const name = h('input', { type: 'text', class: 'date-pick', maxlength: 100, placeholder: 'Nome (opcional): férias, Natal…' });
+        api.set(menu.item('‹ voltar', () => api.set(main(api)), { keepOpen: true }),
+          menu.title(fmtLong(day)),
+          h('form', { class: 'menu-date', onsubmit: async (ev) => { ev.preventDefault(); menu.close(); await cal.setDay(day, true, name.value.trim()); render(); } },
+            name, h('button', { type: 'submit', class: 'primary' }, 'Marcar')));
+      }, { keepOpen: true, hint: 'folga, feriado' }),
+  ];
+  menu.open(anchor, main);
+}
+
 // Tarefas abertas até hoje: a em andamento primeiro, depois por dia (atrasadas em destaque).
 function pendingList(entries) {
   const list = h('ul', { class: 'entries' });
@@ -1067,32 +1101,24 @@ function render() {
     const isToday = state.day === isoDay();
     main.append(
       h('div', { class: 'dayhead' },
-        h('button', { title: 'Dia anterior ( [ )', onclick: () => go('day', addDays(state.day, -1)) }, '‹'),
-        h('h2', {}, fmtLong(state.day)),
-        h('button', { title: 'Próximo dia ( ] )', onclick: () => go('day', addDays(state.day, 1)) }, '›'),
+        h('button', { title: 'Dia anterior ( [ )', 'aria-label': 'Dia anterior', onclick: () => go('day', addDays(state.day, -1)) }, '‹'),
+        // Tocar na data: ir para hoje, escolher uma data, marcar dia não útil.
+        h('button', { class: 'day-title', title: 'Opções do dia', 'aria-haspopup': 'menu', onclick: (ev) => dayMenu(ev.currentTarget) },
+          h('h2', {}, h('span', { class: 'lg' }, fmtLong(state.day)), h('span', { class: 'sm' }, fmtMid(state.day))),
+          h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾')),
+        h('button', { title: 'Próximo dia ( ] )', 'aria-label': 'Próximo dia', onclick: () => go('day', addDays(state.day, 1)) }, '›'),
         !isToday ? h('button', { class: 'today', onclick: () => go('day', isoDay()) }, 'hoje') : null,
       ),
     );
     main.append(weekStrip());
     const why = cal.reason(state.day);
-    main.append(h('div', { class: 'daystatus' + (why ? ' off' : '') },
-      why ? `Dia não útil · ${why}` : null,
-      h('button', {
-        class: 'link-inline',
-        onclick: async () => {
-          if (why) await cal.setDay(state.day, false);
-          else {
-            const label = prompt('Marcar como dia não útil. Nome (opcional), ex.: "Natal", "férias":', '');
-            if (label === null) return;
-            await cal.setDay(state.day, true, label.trim().slice(0, 100));
-          }
-          render();
-        },
-      }, why ? 'tornar dia útil' : 'marcar como dia não útil')));
+    if (why) main.append(h('div', { class: 'daystatus off' }, `Dia não útil · ${why}`));
     if (state.overdue) {
+      const n = state.overdue;
       main.append(h('div', { class: 'banner' },
-        `${state.overdue} tarefa(s) aberta(s) de dias anteriores. `,
-        h('button', { onclick: migrateOverdue }, 'Migrar todas para hoje')));
+        h('span', {}, `${n} ${n > 1 ? 'tarefas atrasadas' : 'tarefa atrasada'}`),
+        h('button', { title: 'Ver as pendentes no Índice', onclick: () => go('search') }, 'ver'),
+        h('button', { title: 'Trazer todas as atrasadas para hoje', onclick: migrateOverdue }, 'trazer para hoje')));
     }
     quickInput(main);
     main.append(state.entries.length || state.dayNotes.length
@@ -1174,6 +1200,11 @@ function render() {
   const prev = document.getElementById('quick');
   const keep = prev && prev.value && { value: prev.value, focused: document.activeElement === prev, at: prev.selectionStart, view: state.view };
   app.replaceChildren(h('header', {}, h('span', { class: 'logo' }, 'Tome Nota!'), syncBadge(), nav, account), main);
+  // Linha recém-criada: rola até ela (a ordem por tag pode levá-la para longe) e o destaque some sozinho.
+  if (flashId) {
+    const el = document.querySelector('.entry.flash');
+    if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); flashId = null; }
+  }
   if (keep) {
     const next = document.getElementById('quick');
     if (next && !next.value && next.type !== 'search') {
