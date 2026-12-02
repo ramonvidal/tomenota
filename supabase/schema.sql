@@ -190,3 +190,7 @@ alter table public.entries add constraint entries_status_check
 
 -- O próprio banco garante: no máximo uma tarefa "fazendo" por usuário.
 create unique index if not exists entries_one_doing on public.entries (user_id) where status = 'doing';
+
+-- Destino de tarefas movidas/adiadas (mesmo conteúdo de 008_moved_to.sql)
+alter table public.entries add column if not exists moved_to text
+  check (moved_to is null or moved_to ~ '^\d{4}-\d{2}(-\d{2})?$');

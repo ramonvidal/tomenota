@@ -19,6 +19,8 @@ Escolha o tipo nos botões abaixo da entrada (**• Tarefa · ○ Evento · – 
 ### Bullets e sinalizadores
 `•` tarefa · `/` fazendo agora · `×` feita · `>` migrada (outro dia) · `<` agendada (foi para o Futuro) · `○` evento · `–` nota · `*` importante
 
+No dia de origem, a **feita** fica riscada; a **movida** (`>`) e a **adiada** (`<`) ficam só em cinza, com a etiqueta de destino ("→ qui., 03/12", "→ fevereiro"); toque nela para ir até lá.
+
 - Clique no `•` para concluir. Toque no texto para editar (clicar fora salva, Esc cancela). Clique na margem à esquerda para marcar `*`.
 - Toque na data (▾) para ir a hoje, escolher uma data ou marcar dia não útil. Pontinho na semana = dia com tarefas abertas.
 - Apagar não pergunta: o aviso traz **desfazer**.
@@ -73,7 +75,7 @@ No computador ficam no topo; no celular, embaixo, com ícones.
 
 ### 1. Supabase
 1. Crie um projeto em https://supabase.com (plano Free).
-2. **SQL Editor** → cole e rode `supabase/schema.sql`. (Projeto já existente? Rode só os arquivos novos, em ordem: `002_mfa.sql`, `003_notes.sql`, `004_bujo.sql`, `005_workdays.sql`, `006_task_notes.sql`, `007_doing.sql`.)
+2. **SQL Editor** → cole e rode `supabase/schema.sql`. (Projeto já existente? Rode só os arquivos novos, em ordem: `002_mfa.sql`, `003_notes.sql`, `004_bujo.sql`, `005_workdays.sql`, `006_task_notes.sql`, `007_doing.sql`, `008_moved_to.sql`.)
 3. **Authentication → Users → Add user → Send invitation** com seu e-mail.
 4. **Authentication → Sign In / Providers**: desative *Allow new users to sign up*.
 5. **Authentication → URL Configuration**: em *Site URL*, coloque a URL do Cloudflare Pages (ex.: `https://tomenota.pages.dev`). Adicione `http://localhost:5173` em *Redirect URLs* para desenvolvimento.

@@ -126,7 +126,9 @@ button.sig:hover { background: var(--line); }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .entry.important .text { font-weight: 600; }
 .entry.done.important .text { font-weight: 400; }
-.done .text, .migrated .text, .scheduled .text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+/* Feita: riscada. Movida/adiada: só apagada (não foi feita aqui) + etiqueta "→ destino". */
+.done .text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+.migrated .text, .scheduled .text { color: var(--muted); }
 .migrated .bullet, .scheduled .bullet { color: var(--muted); }
 .note-open { text-align: left; color: var(--fg); }
 .entry.note .note-open { color: var(--fg); }
@@ -414,3 +416,8 @@ h3.section { font-size: .75rem; color: var(--muted); text-transform: uppercase; 
 .menu-item.static { cursor: default; }
 .menu-item.static:hover { background: transparent; }
 kbd { font-family: ui-monospace, monospace; font-size: .8rem; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); }
+
+/* Etiqueta de tarefa movida/adiada */
+.moved-chip { font-size: .75rem; color: var(--muted); border: 1px dashed var(--muted); border-radius: 999px; padding: 0 8px; align-self: center; white-space: nowrap; }
+button.moved-chip:hover { color: var(--fg); border-color: var(--fg); }
+@media (pointer: coarse) { button.moved-chip { position: relative; } button.moved-chip::before { content: ""; position: absolute; inset: -10px -3px; } }

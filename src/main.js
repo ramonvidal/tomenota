@@ -349,7 +349,9 @@ async function migrate(list, target, monthOnly = false) {
     ...(e.note_id ? { note_id: e.note_id } : {}),   // a nota de detalhes acompanha a tarefa
   })));
   const status = isFutureMonth(target) ? 'scheduled' : 'migrated';
-  await store.update('entries', list.map((e) => e.id), { status });
+  // Lembra o destino (para a etiqueta "→ qui., 03/12"), se o banco já tem a coluna (008_moved_to.sql).
+  const dest = supportsMovedTo() ? { moved_to: monthOnly ? target.slice(0, 7) : target } : {};
+  await store.update('entries', list.map((e) => e.id), { status, ...dest });
   if (status === 'scheduled') toast(`Agendado para ${monthOnly ? monthLabel(target) : fmtShort(target)} (Futuro)`);
   await load();
 }
@@ -530,7 +532,25 @@ const BULLET = {
   note: { open: '–', done: '–', migrated: '>', scheduled: '<', cancelled: '–' },
 };
 const bulletFor = (e) => (BULLET[e.kind] || BULLET.task)[e.status] || '•';
-const STATUS_TITLE = { migrated: 'Migrada para outro dia (>)', scheduled: 'Agendada para o futuro (<)', doing: 'Fazendo agora (clique para concluir)' };
+const STATUS_TITLE = { migrated: 'Movida para outro dia (>), não foi feita aqui', scheduled: 'Adiada para o futuro (<), não foi feita aqui', doing: 'Fazendo agora (clique para concluir)', done: 'Feita (clique para reabrir)' };
+
+// O servidor só manda a coluna moved_to depois do 008_moved_to.sql; antes disso não a envia (evita erro).
+const supportsMovedTo = () => entries().some((e) => e._srv && Object.prototype.hasOwnProperty.call(e, 'moved_to'));
+
+// Etiqueta de tarefa movida (>) ou adiada (<): para onde foi. Toque leva até lá.
+function movedLabel(e) {
+  if (e.status !== 'migrated' && e.status !== 'scheduled') return null;
+  const to = e.moved_to;
+  if (!to) return h('span', { class: 'moved-chip' }, e.status === 'scheduled' ? 'adiada' : 'movida');
+  const monthOnly = to.length === 7;
+  const label = monthOnly
+    ? fromIso(to + '-01').toLocaleDateString('pt-BR', { month: 'long', year: fromIso(to + '-01').getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+    : fmtShort(to);
+  return h('button', {
+    class: 'moved-chip', title: e.status === 'scheduled' ? 'Adiada para o Futuro: abrir' : 'Movida: abrir o dia de destino',
+    onclick: () => (monthOnly ? go('future') : go('day', to)),
+  }, '→ ' + label);
+}
 
 function dayLabel(e, mode) {
   if (!mode) return null;
@@ -595,6 +615,7 @@ function entryRow(e, mode, opts = {}) {
       e.note_id ? h('button', { class: 'note-chip', title: 'Abrir a nota de detalhes', onclick: () => openLinkedNote(e.note_id) }, svgIcon('notes'), 'nota') : null,
       rowTags.length ? h('span', { class: 'tags' }, rowTags.map((t) =>
         h('button', { class: 'tag', onclick: () => { state.tag = t; state.view = 'search'; state.query = ''; load(); } }, '#' + t))) : null,
+      movedLabel(e),
       dayLabel(e, mode),
     ),
     moreButton((anchor) => entryMenu(e, anchor)),
