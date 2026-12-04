@@ -30,6 +30,17 @@ No dia de origem, a **feita** fica riscada; a **movida** (`>`) e a **adiada** (`
 ### Fazendo agora
 No menu **⋯** de uma tarefa: **Começar agora**. O bullet vira `/` e aparece no topo de todas as abas a faixa **Agora: tarefa · há 25 min**, com **✓ concluir** e **pausar**. Uma tarefa por vez: começar outra pausa a atual (o banco também garante). Em **Pendentes**, ela aparece primeiro. Clicar no `/` conclui.
 
+### Markdown nas notas
+Ao abrir, a nota aparece **formatada**; toque no texto (ou em **editar**) para escrever, **ver** volta. Na edição, a barra **B · I · S · H · • · 1. · ☐ · 🔗** formata a seleção (no computador: **Ctrl/⌘+B / I / K**). Enter numa lista continua a lista; Enter num item vazio encerra.
+
+| Escreva | Vira |
+|---|---|
+| `# Título`, `## Seção` | títulos (com espaço; `#tag` continua tag) |
+| `**negrito**`, `*itálico*`, `~~riscado~~`, `` `código` `` | ênfases |
+| `- item`, `1. item`, `- [ ] tarefa` | listas e checklists (marque direto na visualização) |
+| `> citação`, `---`, ```` ``` ```` | citação, separador, bloco de código |
+| `[texto](https://…)` ou o link solto | link |
+
 ### Nota de detalhes de uma tarefa
 No menu **⋯** de uma tarefa ou evento: **Criar nota de detalhes** (nasce com o texto da tarefa como título e as mesmas tags) ou **Ligar a uma nota existente…** (com busca). A linha ganha um atalho **📄 nota** que abre a nota; o **‹ voltar** do editor retorna ao dia. Dentro da nota aparece a tarefa ligada. Ao migrar (`>`) ou agendar (`<`), a nota acompanha a tarefa. Apagar a tarefa não apaga a nota; apagar a nota só desfaz a ligação.
 
@@ -56,7 +67,7 @@ No computador ficam no topo; no celular, embaixo, com ícones.
 - **Índice**: busca em tudo + **Pendentes** (tarefas abertas até hoje, a em andamento primeiro, atrasadas em destaque) + coleções (tags) + notas fixadas + resumo do futuro.
 - **Dia**: o daily log, com a faixa da semana para pular de dia (hoje destacado, dias não úteis apagados). Ordem: importantes (`*`) primeiro, depois agrupado por #tag em ordem alfabética (sem tag por último; a tag do grupo não se repete em cada linha), notas no fim.
 - **Futuro**: o Future Log, por mês. Sem `@data`, o que você digita ali vai para o próximo mês.
-- **Notas**: o caderno. Título + texto, salva sozinho, `#tags`, links clicáveis, fixar. No topo, a lista automática de todas as tags das notas: clique numa para filtrar (de novo, ou em "todas", para limpar).
+- **Notas**: o caderno. Título + texto em **Markdown** (abre formatada; toque no texto para editar), salva sozinho, `#tags`, links clicáveis, fixar. No topo, a lista automática de todas as tags das notas: clique numa para filtrar (de novo, ou em "todas", para limpar).
 
 **Atalhos:** `n` nova anotação · `/` focar entrada · `[` `]` dia anterior/próximo · `t` hoje · `f` futuro · `a` notas · `i` ou `p` índice · `?` lista de atalhos
 

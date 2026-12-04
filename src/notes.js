@@ -1,6 +1,7 @@
 // Caderno de notas: textos livres, independentes do diário/tarefas.
 // Salva sozinho enquanto você digita (sem botão "salvar").
 import { extractTags, extractLinks } from './parse.js';
+import { renderMarkdown, toggleTaskLine, stripMarkdown } from './md.js';
 
 const SAVE_DELAY = 700;
 
@@ -12,6 +13,7 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
   let ui = null;         // elementos do editor que atualizamos sem re-renderizar tudo
   let returnTo = null;   // para onde o "‹ voltar" leva (ex.: o Dia de onde a nota foi aberta)
   let linked = [];       // tarefas/eventos ligados a esta nota
+  let editing = false;   // nota aberta: lendo (formatada) ou editando (texto Markdown)
 
   // ---------- Dados ----------
   // Tudo vem da cópia local (store.js): funciona offline e sincroniza depois.
@@ -48,13 +50,16 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
     } else {
       draft = { id: null, title: '', body: '', pinned: false, created_at: null, updated_at: null };
     }
+    // Nota nova/vazia (ou nota de detalhes recém-criada) abre editando; as outras, formatadas.
+    editing = !draft.id || !draft.body.trim() || !!opts.caretStart || !!opts.edit;
     state.view = 'notes';
     state.noteOpen = true;
     render();
     queueMicrotask(() => {
-      const el = draft.id ? ui?.body : ui?.title;
+      const el = !draft.id ? ui?.title : editing ? ui?.body : null;
       el?.focus();
       if (opts.caretStart && el?.setSelectionRange) el.setSelectionRange(0, 0);
+      else if (opts.edit && el?.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length);
     });
   }
 
@@ -119,6 +124,7 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
   }
 
   function snippetOf(n) {
+    n = { ...n, body: stripMarkdown(n.body) };
     const body = n.title.trim() ? n.body : n.body.trim().split('\n').slice(1).join(' ');
     return body.replace(/\s+/g, ' ').trim().slice(0, 140);
   }
@@ -196,7 +202,7 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
   function renderMeta() {
     const text = draft.title + '\n' + draft.body;
     const tags = extractTags(text);
-    const links = extractLinks(draft.body);
+    const links = editing ? extractLinks(draft.body) : [];
     ui.meta.replaceChildren(...[
       tags.length ? h('div', { class: 'tags' }, tags.map((t) => h('button', { class: 'tag', onclick: () => openTag(t) }, '#' + t))) : null,
       links.length ? h('div', { class: 'links' }, links.map((u) => {
@@ -253,21 +259,151 @@ export function createNotes({ store, h, toast, state, render, openTag, openDay, 
     });
     const body = h('textarea', {
       class: 'note-body', rows: 12, maxlength: 100000,
-      placeholder: 'Escreva à vontade…\n\nUse #tags para organizar. Links (https://…) ficam clicáveis abaixo.',
+      placeholder: 'Escreva à vontade…\n\n**negrito**, *itálico*, - listas, - [ ] checklists, # títulos, #tags, links.',
       oninput: (ev) => { draft.body = ev.target.value; autosize(ev.target); schedule(); renderMeta(); },
+      onkeydown: (ev) => editorKeys(ev, body),
     });
     body.value = draft.body;
     const meta = h('div', { class: 'note-meta' });
+    const bodyWrap = h('div', { class: 'note-body-wrap' });
+    const modeBtn = h('button', { class: 'chip', onclick: () => setMode(!editing) });
     ui = { title, body, status, meta };
 
+    // Lendo: Markdown formatado (toque no texto para editar; checklists marcam direto).
+    // Editando: o texto com a barra de formatação.
+    function setMode(edit, caretAtEnd = true) {
+      if (!edit) flush();
+      editing = edit;
+      modeBtn.textContent = edit ? 'ver' : 'editar';
+      modeBtn.title = edit ? 'Ver formatado' : 'Editar o texto';
+      if (edit) {
+        bodyWrap.replaceChildren(toolbar(body), body, tagIndex.attach(body));
+        autosize(body);
+        if (caretAtEnd) { body.focus(); body.setSelectionRange(body.value.length, body.value.length); }
+      } else {
+        const view = h('div', {
+          class: 'md' + (draft.body.trim() ? '' : ' empty'), role: 'region', 'aria-label': 'Nota formatada (toque para editar)',
+          onclick: (ev) => { if (!ev.target.closest('a, button, input')) setMode(true); },
+        }, draft.body.trim() ? renderMarkdown(draft.body, h, {
+          onTag: openTag,
+          onToggle: (lineNo, done) => { draft.body = body.value = toggleTaskLine(draft.body, lineNo, done); schedule(); setMode(false); },
+        }) : 'Toque para escrever…');
+        bodyWrap.replaceChildren(view);
+      }
+      renderMeta();
+    }
+
     main.append(
-      h('div', { class: 'note-bar' }, back, h('span', { class: 'spacer' }), status, pin, del),
+      h('div', { class: 'note-bar' }, back, h('span', { class: 'spacer' }), status, modeBtn, pin, del),
       title, tagIndex.attach(title),
-      body, tagIndex.attach(body),
+      bodyWrap,
       meta,
     );
-    renderMeta();
-    queueMicrotask(() => autosize(body));
+    setMode(editing, false);
+  }
+
+  // ---------- Barra de formatação e atalhos do editor ----------
+  function insertText(ta, text) {
+    ta.focus();
+    // execCommand mantém o "desfazer" do navegador; setRangeText é o plano B.
+    // Texto vazio = apagar a seleção ("insertText" com "" não é confiável em todos os navegadores).
+    const ok = text === ''
+      ? ta.selectionStart === ta.selectionEnd || document.execCommand?.('delete', false)
+      : document.execCommand?.('insertText', false, text);
+    if (!ok) {
+      ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
+  function wrap(ta, left, right = left, placeholder = 'texto') {
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    const sel = value.slice(a, b) || placeholder;
+    insertText(ta, left + sel + right);
+    ta.setSelectionRange(a + left.length, a + left.length + sel.length);
+  }
+
+  // Liga/desliga um prefixo em todas as linhas selecionadas.
+  function linePrefix(ta, has, add, remove) {
+    const v = ta.value;
+    const start = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    let end = v.indexOf('\n', ta.selectionEnd);
+    if (end < 0) end = v.length;
+    const lines = v.slice(start, end).split('\n');
+    const all = lines.every((l) => has.test(l));
+    const out = lines.map((l, i) => (all ? remove(l) : add(l.replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, ''), i))).join('\n');
+    const multi = lines.length > 1;
+    ta.setSelectionRange(start, end);
+    insertText(ta, out);
+    // Várias linhas: deixa o bloco selecionado; uma linha: cursor no fim, pronto para escrever.
+    if (multi) ta.setSelectionRange(start, start + out.length);
+    else ta.setSelectionRange(start + out.length, start + out.length);
+  }
+
+  function heading(ta) {
+    const v = ta.value;
+    const start = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    let end = v.indexOf('\n', start);
+    if (end < 0) end = v.length;
+    const line = v.slice(start, end);
+    const m = line.match(/^(#{1,3})\s+/);
+    const next = !m ? '# ' + line : m[1].length < 3 ? '#' + line : line.replace(/^#{1,3}\s+/, '');
+    ta.setSelectionRange(start, end);
+    insertText(ta, next);
+  }
+
+  function link(ta) {
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    const sel = value.slice(a, b);
+    if (/^https?:\/\//.test(sel)) { insertText(ta, `[texto](${sel})`); ta.setSelectionRange(a + 1, a + 6); return; }
+    insertText(ta, `[${sel || 'texto'}](https://)`);
+    const at = a + (sel || 'texto').length + 3;
+    ta.setSelectionRange(at, at + 8);
+  }
+
+  const TOOLS = [
+    ['B', 'Negrito (Ctrl/⌘+B)', (ta) => wrap(ta, '**'), 'b'],
+    ['I', 'Itálico (Ctrl/⌘+I)', (ta) => wrap(ta, '*'), 'i'],
+    ['S', 'Riscado', (ta) => wrap(ta, '~~'), 's'],
+    ['H', 'Título (toque de novo: menor / normal)', heading, 'h'],
+    ['•', 'Lista', (ta) => linePrefix(ta, /^\s*[-*+]\s+(?!\[[ xX]\])/, (l) => '- ' + l, (l) => l.replace(/^\s*[-*+]\s+/, '')), 'ul'],
+    ['1.', 'Lista numerada', (ta) => linePrefix(ta, /^\s*\d+[.)]\s+/, (l, i) => `${i + 1}. ${l}`, (l) => l.replace(/^\s*\d+[.)]\s+/, '')), 'ol'],
+    ['☐', 'Checklist', (ta) => linePrefix(ta, /^\s*[-*+]\s+\[[ xX]\]\s+/, (l) => '- [ ] ' + l, (l) => l.replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, '')), 'task'],
+    ['🔗', 'Link (Ctrl/⌘+K)', link, 'link'],
+  ];
+
+  function toolbar(ta) {
+    return h('div', { class: 'md-toolbar', role: 'toolbar', 'aria-label': 'Formatação' },
+      TOOLS.map(([label, title, fn, cls]) => h('button', {
+        type: 'button', class: 'md-tool ' + cls, title, 'aria-label': title,
+        onmousedown: (ev) => ev.preventDefault(),   // mantém a seleção no texto
+        onclick: () => fn(ta),
+      }, label)));
+  }
+
+  // Enter numa lista continua a lista (Enter num item vazio encerra); Ctrl/⌘+B/I/K formatam.
+  function editorKeys(ev, ta) {
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      const k = ev.key.toLowerCase();
+      if (k === 'b') { ev.preventDefault(); wrap(ta, '**'); }
+      else if (k === 'i') { ev.preventDefault(); wrap(ta, '*'); }
+      else if (k === 'k') { ev.preventDefault(); link(ta); }
+      return;
+    }
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ta.selectionStart !== ta.selectionEnd) return;
+    const v = ta.value, pos = ta.selectionStart;
+    const start = v.lastIndexOf('\n', pos - 1) + 1;
+    const line = v.slice(start, pos);
+    const m = line.match(/^(\s*)([-*+]|(\d+)([.)]))\s+(\[[ xX]\]\s+)?(.*)$/);
+    if (!m) return;
+    ev.preventDefault();
+    if (!m[6].trim() && v.slice(pos, v.indexOf('\n', pos) < 0 ? v.length : v.indexOf('\n', pos)).trim() === '') {
+      ta.setSelectionRange(start, pos);            // item vazio: encerra a lista
+      insertText(ta, '');
+      return;
+    }
+    const bullet = m[3] ? `${Number(m[3]) + 1}${m[4]}` : m[2];
+    insertText(ta, '\n' + m[1] + bullet + ' ' + (m[5] ? '[ ] ' : ''));
   }
 
   function renderView(main) {

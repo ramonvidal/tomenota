@@ -7,6 +7,7 @@ import { createMenu } from './menu.js';
 import { createExport } from './export.js';
 import { createNotes } from './notes.js';
 import { createStore } from './store.js';
+import { stripMarkdown } from './md.js';
 
 // Aceita também a URL copiada com /rest/v1/ ou / no final: usa só https://xxxx.supabase.co
 const SB_URL = (() => {
@@ -624,7 +625,7 @@ function entryRow(e, mode, opts = {}) {
 
 // Nota do caderno mostrada no dia em que foi anotada.
 function noteDayRow(n) {
-  const snippet = n.body.replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const snippet = stripMarkdown(n.body).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   return h('li', { class: 'entry note open' + (n.id === flashId ? ' flash' : ''), tabindex: '-1' },
     h('span', { class: 'sig' }),
     h('button', { class: 'bullet', title: 'Abrir nota', onclick: () => notes.open(n.id) }, '–'),
@@ -815,7 +816,7 @@ async function shareToNote({ title, text, url }) {
   const body = [text !== name ? text : '', url && !text.includes(url) ? url : ''].filter(Boolean).join('\n\n');
   const note = await notes.quickCreate({ title: name, body });
   toast('Salvo em Notas.');
-  notes.open(note.id);
+  notes.open(note.id, { edit: true });   // abre editando: dá para completar na hora
 }
 
 // ---------- Conta ----------
